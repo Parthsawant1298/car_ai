@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run lint)",
+      "Bash(npm run build:*)",
+      "Bash(npm run dev:*)",
+      "Bash(del package-lock.json)",
+      "Bash(rm:*)",
+      "Bash(taskkill:*)",
+      "Bash(dir)",
+      "Bash(node:*)",
+      "Bash(del *)",
+      "Bash(npm install)"
+    ],
+    "deny": []
+  }
+}
