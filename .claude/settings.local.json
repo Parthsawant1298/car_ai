@@ -10,7 +10,9 @@
       "Bash(dir)",
       "Bash(node:*)",
       "Bash(del *)",
-      "Bash(npm install)"
+      "Bash(npm install)",
+      "Bash(del *.*)",
+      "Bash(curl:*)"
     ],
     "deny": []
   }

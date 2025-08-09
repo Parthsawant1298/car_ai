@@ -2,15 +2,13 @@ const fs = require('fs')
 const https = require('https')
 const path = require('path')
 
-const MODEL_BASE_URL = 'https://github.com/justadudewhohacks/face-api.js/raw/master/weights/'
+const MODEL_BASE_URL = 'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights/'
 
 const models = [
   'tiny_face_detector_model-weights_manifest.json',
   'tiny_face_detector_model-shard1',
   'face_landmark_68_model-weights_manifest.json', 
-  'face_landmark_68_model-shard1',
-  'face_expression_model-weights_manifest.json',
-  'face_expression_model-shard1'
+  'face_landmark_68_model-shard1'
 ]
 
 const downloadFile = (url, dest) => {

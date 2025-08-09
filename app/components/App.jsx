@@ -4,6 +4,7 @@ import FaceDetection from '@/app/components/FaceDetection'
 import GameCanvas from '@/app/components/GameCanvas'
 import GameStats from '@/app/components/GameStats'
 import { useCallback, useEffect, useState } from 'react'
+import Headeritem from '@/app/components/Header'
 
 const SmartDriveSimulator = () => {
   const [isDrowsy, setIsDrowsy] = useState(false)
@@ -12,6 +13,14 @@ const SmartDriveSimulator = () => {
   const [sessionTime, setSessionTime] = useState(0)
   const [alertCount, setAlertCount] = useState(0)
   const [alertActive, setAlertActive] = useState(false)
+  const [performanceMetrics, setPerformanceMetrics] = useState({
+    avgSpeed: 0,
+    aiInterventions: 0,
+    totalDistance: 0,
+    safetyScore: 100,
+    efficiency: 100
+  })
+  const [systemStatus, setSystemStatus] = useState('INITIALIZING')
 
   useEffect(() => {
     let interval
@@ -42,37 +51,47 @@ const SmartDriveSimulator = () => {
     setScore(newScore)
   }, [])
 
+  const handlePerformanceUpdate = useCallback((metrics) => {
+    setPerformanceMetrics(prev => ({
+      ...prev,
+      ...metrics
+    }))
+  }, [])
+
+  const handleSystemStatus = useCallback((status) => {
+    setSystemStatus(status)
+  }, [])
+
   const handleAlertDismiss = useCallback(() => {
     setAlertActive(false)
   }, [])
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-100">
-      {/* Professional Header */}
-      <header className="bg-white shadow-sm border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-6 py-4">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100 mt-20 relative overflow-hidden">
+      {/* Background Effects */}
+      <div className="absolute inset-0 bg-gradient-to-r from-blue-400/5 via-purple-400/5 to-pink-400/5 animate-gradient-x"></div>
+      <div className="absolute top-0 left-0 w-full h-full bg-grid-pattern opacity-5"></div>
+      
+      <Headeritem/>
+
+      {/* System Status Banner */}
+      <div className="max-w-7xl mx-auto px-6 pt-4">
+        <div className="bg-gradient-to-r from-indigo-500 to-purple-600 rounded-xl p-4 text-white shadow-lg mb-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
-                <span className="text-white text-xl font-bold">AI</span>
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">Smart Drive AI Co-Pilot</h1>
-                <p className="text-sm text-gray-600">Advanced Driver Assistance System</p>
-              </div>
+              <div className="w-3 h-3 bg-green-400 rounded-full animate-pulse"></div>
+              <span className="font-bold">AI Co-Pilot System</span>
+              <span className="text-indigo-200">•</span>
+              <span className="text-sm">Status: {systemStatus}</span>
             </div>
-            <div className="flex items-center space-x-4">
-              <div className="text-right">
-                <div className="text-sm font-medium text-gray-900">Real-Time Detection</div>
-                <div className="text-xs text-gray-500">Powered by Computer Vision</div>
-              </div>
-              <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
+            <div className="text-sm font-medium">
+              Session: {Math.floor(sessionTime / 60)}:{(sessionTime % 60).toString().padStart(2, '0')}
             </div>
           </div>
         </div>
-      </header>
+      </div>
 
-      <div className="max-w-7xl mx-auto px-6 py-8">
+      <div className="max-w-7xl mx-auto px-6 pb-8">
 
         {/* Main Content Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -122,6 +141,9 @@ const SmartDriveSimulator = () => {
               isAutopilot={isDrowsy}
               sessionTime={sessionTime}
               alertCount={alertCount}
+              avgSpeed={performanceMetrics.avgSpeed}
+              aiInterventions={performanceMetrics.aiInterventions}
+              totalDistance={performanceMetrics.totalDistance}
             />
           </div>
 
@@ -142,6 +164,7 @@ const SmartDriveSimulator = () => {
                   isDrowsy={isDrowsy}
                   onGameStateChange={handleGameStateChange}
                   onScoreUpdate={handleScoreUpdate}
+                  onPerformanceUpdate={handlePerformanceUpdate}
                 />
               </div>
             </div>

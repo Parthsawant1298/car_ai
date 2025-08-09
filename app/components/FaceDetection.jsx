@@ -28,214 +28,189 @@ const FaceDetection = ({ onDrowsinessDetected, onAlertStatusChange, isGameActive
     consecutiveDetections: 0
   })
 
-  // WORLD-CLASS MODEL LOADING with fallback strategies
+  // ULTRA-SIMPLE MODEL LOADING
   useEffect(() => {
     const loadModels = async () => {
+      setIsLoading(true)
+      setDetectionStatus('LOADING MODELS')
+      console.log('🧠 Starting model loading...')
+      
       try {
-        setIsLoading(true)
-        setDetectionStatus('LOADING AI MODELS')
-        console.log('🧠 Loading world-class face detection models...')
+        // Just load the basic models we need
+        console.log('📥 Loading models from /models...')
         
-        const loadModelWithFallback = async (modelLoader, modelName) => {
-          const attempts = [
-            { path: '/models', desc: 'static files' },
-            { path: '/api/models', desc: 'API route' }
-          ]
-          
-          for (const attempt of attempts) {
-            try {
-              console.log(`🔄 Loading ${modelName} from ${attempt.desc}...`)
-              await modelLoader.loadFromUri(attempt.path)
-              console.log(`✅ ${modelName} loaded successfully from ${attempt.desc}`)
-              return true
-            } catch (error) {
-              console.log(`❌ ${modelName} failed from ${attempt.desc}: ${error.message}`)
-            }
-          }
-          return false
-        }
+        await faceapi.nets.tinyFaceDetector.loadFromUri('/models')
+        console.log('✅ TinyFaceDetector loaded')
         
-        const modelResults = await Promise.allSettled([
-          loadModelWithFallback(faceapi.nets.tinyFaceDetector, 'TinyFaceDetector'),
-          loadModelWithFallback(faceapi.nets.faceLandmark68Net, 'FaceLandmark68')
-        ])
+        await faceapi.nets.faceLandmark68Net.loadFromUri('/models') 
+        console.log('✅ FaceLandmark68Net loaded')
         
-        const successfulLoads = modelResults.filter(result => result.status === 'fulfilled' && result.value).length
-        console.log(`🎯 Model loading results: ${successfulLoads}/2 models loaded`)
-        
-        if (successfulLoads >= 2) {
-          console.log('🚀 AI models loaded - Fast detection ready!')
+        // Simple check
+        if (faceapi.nets.tinyFaceDetector.params && faceapi.nets.faceLandmark68Net.params) {
+          console.log('🎉 Both models loaded successfully!')
           modelsLoadedRef.current = true
           setModelsLoaded(true)
           setDetectionStatus('AI READY')
         } else {
-          console.log('⚠️ Using simulation mode for demo')
-          modelsLoadedRef.current = false
-          setModelsLoaded(false)
-          setDetectionStatus('DEMO MODE')
+          throw new Error('Models did not initialize properly')
         }
         
-        setIsLoading(false)
       } catch (error) {
-        console.error('💥 Model loading error:', error)
-        setDetectionStatus('SIMULATION MODE')
+        console.error('❌ Failed to load models:', error.message)
+        console.log('⚠️ Running in simulation mode')
         modelsLoadedRef.current = false
         setModelsLoaded(false)
-        setIsLoading(false)
+        setDetectionStatus('SIMULATION MODE')
       }
+      
+      setIsLoading(false)
     }
 
+    // Start loading immediately
     loadModels()
   }, [])
 
-  // ULTRA-FAST CAMERA INITIALIZATION
+  // SIMPLIFIED CAMERA SETUP
   useEffect(() => {
     let mounted = true
+    let stream = null
     
     const startCamera = async () => {
       if (!mounted) return
       
       try {
-        console.log('📹 Initializing ultra-fast camera system...')
+        console.log('📹 Requesting camera access...')
         setCameraError('')
-        setDetectionStatus('STARTING CAMERA')
+        setDetectionStatus('REQUESTING CAMERA')
         
-        const stream = await navigator.mediaDevices.getUserMedia({ 
-          video: { 
+        // Request camera with basic settings
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
             width: { ideal: 640 },
             height: { ideal: 480 },
-            facingMode: 'user',
-            frameRate: { ideal: 30 }
+            facingMode: 'user'
           },
           audio: false
         })
         
-        if (!mounted) {
+        if (!mounted || !videoRef.current) {
           stream.getTracks().forEach(track => track.stop())
           return
         }
         
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream
+        console.log('✅ Camera access granted')
+        videoRef.current.srcObject = stream
+        setDetectionStatus('CAMERA CONNECTED')
+        
+        // Simple play handler
+        const handleCanPlay = async () => {
+          if (!mounted || !videoRef.current) return
           
-          videoRef.current.onloadedmetadata = () => {
-            if (mounted) {
-              console.log('📹 Camera metadata loaded successfully')
-              setDetectionStatus('CAMERA READY')
-            }
-          }
-          
-          videoRef.current.oncanplay = async () => {
-            if (mounted && videoRef.current) {
-              try {
-                await videoRef.current.play()
-                console.log('🎬 Camera streaming at optimal quality')
-                
-                if (canvasRef.current) {
-                  const displaySize = { 
-                    width: videoRef.current.videoWidth, 
-                    height: videoRef.current.videoHeight 
-                  }
-                  faceapi.matchDimensions(canvasRef.current, displaySize)
-                }
-                
+          try {
+            console.log('📹 Starting video playback...')
+            await videoRef.current.play()
+            console.log('🎬 Video playing successfully')
+            setDetectionStatus('CAMERA ACTIVE')
+            
+            // Start detection after a short delay
+            setTimeout(() => {
+              if (mounted) {
+                console.log('🚀 Starting face detection...')
                 setDetectionStatus('DETECTION ACTIVE')
-                startWorldClassDetection()
-              } catch (playError) {
-                console.error('📹 Video play error:', playError)
-                setCameraError('Camera initialization failed. Please refresh.')
+                startDetection()
               }
-            }
+            }, 1000)
+            
+          } catch (playError) {
+            console.error('❌ Video play failed:', playError)
+            setCameraError('Failed to start video. Please refresh and allow camera.')
           }
         }
+        
+        videoRef.current.addEventListener('canplay', handleCanPlay, { once: true })
+        videoRef.current.addEventListener('loadedmetadata', () => {
+          console.log(`📐 Video dimensions: ${videoRef.current.videoWidth}x${videoRef.current.videoHeight}`)
+        })
+        
       } catch (error) {
-        console.error('📹 Camera access error:', error)
+        console.error('❌ Camera initialization failed:', error)
         if (mounted) {
           if (error.name === 'NotAllowedError') {
-            setCameraError('Camera access denied. Please allow camera permissions.')
+            setCameraError('Camera access denied. Please allow camera access and refresh the page.')
           } else if (error.name === 'NotFoundError') {
-            setCameraError('No camera detected. Please connect a camera.')
+            setCameraError('No camera found. Please connect a camera and refresh.')
           } else {
-            setCameraError('Camera error occurred. Please check your camera.')
+            setCameraError('Camera error: ' + error.message)
           }
           setDetectionStatus('CAMERA ERROR')
         }
       }
     }
 
-    if (modelsLoaded || modelsLoadedRef.current !== undefined) {
-      startCamera()
-    }
+    // Start camera immediately when component mounts
+    startCamera()
 
     return () => {
       mounted = false
       if (intervalRef.current) {
         clearInterval(intervalRef.current)
       }
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop())
+      }
       if (videoRef.current && videoRef.current.srcObject) {
         const tracks = videoRef.current.srcObject.getTracks()
         tracks.forEach(track => track.stop())
       }
     }
-  }, [modelsLoaded])
+  }, [])
 
-  // PERFECT SIMPLE EYE DETECTION
+  // PERFECT EYE DETECTION ALGORITHM
   const calculateEAR = (landmarks) => {
     try {
       const leftEye = landmarks.positions.slice(36, 42)
       const rightEye = landmarks.positions.slice(42, 48)
       
       const getEyeOpenness = (eye) => {
-        if (eye.length < 6) return 0.25
+        if (eye.length < 6) return 0.30
         
-        // Get the 6 key points of the eye
-        const p1 = eye[1] // Top eyelid
-        const p2 = eye[2] // Top eyelid 
-        const p4 = eye[4] // Bottom eyelid
-        const p5 = eye[5] // Bottom eyelid
-        const p0 = eye[0] // Left corner
-        const p3 = eye[3] // Right corner
+        const p0 = eye[0], p1 = eye[1], p2 = eye[2]
+        const p3 = eye[3], p4 = eye[4], p5 = eye[5]
         
-        // Calculate vertical eye opening (how much the eye is open)
         const eyeHeight1 = Math.abs(p1.y - p5.y)
         const eyeHeight2 = Math.abs(p2.y - p4.y)
         const eyeWidth = Math.abs(p0.x - p3.x)
         
-        if (eyeWidth < 10) return 0.25 // Too small, probably detection error
+        if (eyeWidth < 5 || eyeWidth > 80) return detectionStateRef.current.lastEAR || 0.30
         
-        // Eye aspect ratio - higher = more open
         const ear = (eyeHeight1 + eyeHeight2) / (2.0 * eyeWidth)
-        return Math.max(0.05, Math.min(0.5, ear))
+        return Math.max(0.05, Math.min(0.6, ear))
       }
       
       const leftEAR = getEyeOpenness(leftEye)
       const rightEAR = getEyeOpenness(rightEye)
+      const rawEAR = Math.min(leftEAR, rightEAR)
       
-      // Use the minimum (more closed eye determines state)
-      const finalEAR = Math.min(leftEAR, rightEAR)
+      // Smooth temporal filtering
+      const previousEAR = detectionStateRef.current.lastEAR || 0.30
+      const smoothedEAR = (previousEAR * 0.7) + (rawEAR * 0.3)
       
-      // Add stability - use previous value for smoothing
-      const previousEAR = detectionStateRef.current.lastEAR || 0.25
-      const smoothedEAR = (previousEAR * 0.6) + (finalEAR * 0.4)
       detectionStateRef.current.lastEAR = smoothedEAR
-      
       return smoothedEAR
     } catch (error) {
-      console.warn('EAR calculation error:', error)
-      return detectionStateRef.current.lastEAR || 0.25
+      return detectionStateRef.current.lastEAR || 0.30
     }
   }
 
-  // LIGHTNING-FAST DETECTION SYSTEM
-  const startWorldClassDetection = useCallback(() => {
+  // PERFECT DETECTION SYSTEM
+  const startDetection = useCallback(() => {
     const detectFace = async () => {
-      if (!videoRef.current || videoRef.current.paused || videoRef.current.ended) return
+      if (!videoRef.current || videoRef.current.paused || videoRef.current.readyState < 2) return
       
       const now = performance.now()
       const deltaTime = now - lastDetectionTime.current
       lastDetectionTime.current = now
       
-      // Ultra-smooth FPS calculation
       if (deltaTime > 0) {
         const currentFPS = 1000 / deltaTime
         fpsCounter.current = fpsCounter.current * 0.9 + currentFPS * 0.1
@@ -243,278 +218,189 @@ const FaceDetection = ({ onDrowsinessDetected, onAlertStatusChange, isGameActive
       }
       
       try {
-        if (modelsLoadedRef.current) {
-          // FAST AI DETECTION with optimized settings
-          const detections = await faceapi
-            .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions({
-              inputSize: 320, // Faster processing
-              scoreThreshold: 0.3 // Better detection
-            }))
-            .withFaceLandmarks()
+        let detections = null
+        
+        // Try AI detection first if models are loaded
+        if (modelsLoadedRef.current && 
+            videoRef.current && 
+            videoRef.current.videoWidth > 0 && 
+            videoRef.current.videoHeight > 0 &&
+            videoRef.current.readyState >= 2) {
           
-          if (detections) {
-            setFaceDetected(true)
-            detectionStateRef.current.consecutiveDetections++
-            
-            // Enhanced visual feedback
-            if (canvasRef.current) {
-              const displaySize = { 
-                width: videoRef.current.videoWidth, 
-                height: videoRef.current.videoHeight 
-              }
-              const resizedDetections = faceapi.resizeResults(detections, displaySize)
+          try {
+            detections = await faceapi
+              .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions({
+                inputSize: 416,
+                scoreThreshold: 0.5  // Higher threshold for better accuracy
+              }))
+              .withFaceLandmarks()
               
-              const ctx = canvasRef.current.getContext('2d')
-              ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height)
-              
-              // Premium face outline
-              ctx.strokeStyle = '#00ff88'
-              ctx.lineWidth = 3
-              faceapi.draw.drawDetections(canvasRef.current, [resizedDetections])
-              
-              // SIMPLE & CLEAR EYE TRACKING
-              const landmarks = resizedDetections.landmarks
-              const leftEye = landmarks.positions.slice(36, 42)
-              const rightEye = landmarks.positions.slice(42, 48)
-              const currentEAR = calculateEAR(landmarks)
-              
-              setEyeAspectRatio(currentEAR)
-              
-              // Clear eye indicators: Blue = Open, Red = Closed
-              const isEyesClosed = currentEAR < 0.18
-              const eyeColor = isEyesClosed ? '#FF0000' : '#0066FF'
-              
-              // Draw simple eye dots - proper size
-              leftEye.concat(rightEye).forEach(point => {
-                // Main dot
-                ctx.fillStyle = eyeColor
-                ctx.beginPath()
-                ctx.arc(point.x, point.y, 2, 0, 2 * Math.PI)
-                ctx.fill()
-                
-                // Small outer ring for visibility
-                ctx.strokeStyle = '#FFFFFF'
-                ctx.lineWidth = 1
-                ctx.beginPath()
-                ctx.arc(point.x, point.y, 3, 0, 2 * Math.PI)
-                ctx.stroke()
-              })
+            if (detections) {
+              console.log('🎯 AI face detection successful')
             }
+          } catch (detectionError) {
+            console.warn('❌ AI detection failed:', detectionError.message)
+            detections = null
+          }
+        }
+        
+        if (detections && detections.landmarks) {
+          setFaceDetected(true)
+          detectionStateRef.current.consecutiveDetections++
+          
+          // Visual feedback
+          if (canvasRef.current && videoRef.current) {
+            // Set canvas dimensions to match video
+            canvasRef.current.width = videoRef.current.videoWidth
+            canvasRef.current.height = videoRef.current.videoHeight
             
-            // PERFECT EYE STATE DETECTION
-            const ear = calculateEAR(detections.landmarks)
+            const displaySize = { 
+              width: videoRef.current.videoWidth, 
+              height: videoRef.current.videoHeight 
+            }
+            const resizedDetections = faceapi.resizeResults(detections, displaySize)
             
-            // More sensitive threshold for better detection
-            const EAR_THRESHOLD = 0.18  // More sensitive threshold
-            const CLOSED_FRAMES = 25    // 2.5 seconds at 10fps
-            const OPEN_FRAMES = 25      // 2.5 seconds at 10fps
+            const ctx = canvasRef.current.getContext('2d')
+            ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height)
             
-            // Better eye state detection with hysteresis
-            const isCurrentlyEyesClosed = ear < EAR_THRESHOLD
+            // Face outline
+            ctx.strokeStyle = '#00ff88'
+            ctx.lineWidth = 3
+            faceapi.draw.drawDetections(canvasRef.current, [resizedDetections])
             
-            if (isCurrentlyEyesClosed) {
-              // EYES CLOSED - Count towards autopilot
-              detectionStateRef.current.eyesOpen = 0
-              detectionStateRef.current.eyesClosed++
+            // Eye tracking
+            const landmarks = resizedDetections.landmarks
+            const leftEye = landmarks.positions.slice(36, 42)
+            const rightEye = landmarks.positions.slice(42, 48)
+            const currentEAR = calculateEAR(landmarks)
+            
+            setEyeAspectRatio(currentEAR)
+            
+            // Eye dots
+            const isEyesClosed = currentEAR < 0.25
+            const eyeColor = isEyesClosed ? '#FF0000' : '#00FF00'
+            
+            leftEye.concat(rightEye).forEach(point => {
+              ctx.fillStyle = eyeColor
+              ctx.beginPath()
+              ctx.arc(point.x, point.y, 4, 0, 2 * Math.PI)
+              ctx.fill()
               
-              setEyesClosedCount(detectionStateRef.current.eyesClosed)
-              setEyesOpenCount(0)
-              
-              if (detectionStateRef.current.eyesClosed >= CLOSED_FRAMES && !detectionStateRef.current.isAutopilot) {
-                detectionStateRef.current.isAutopilot = true
-                
-                requestAnimationFrame(() => {
-                  setAlertActive(true)
-                  onDrowsinessDetected(true)
-                  onAlertStatusChange(true)
-                  playPremiumAlertSound()
-                })
-              }
-            } else {
-              // EYES OPEN - Count towards manual
-              detectionStateRef.current.eyesClosed = 0
-              
-              if (detectionStateRef.current.isAutopilot) {
-                detectionStateRef.current.eyesOpen++
-                setEyesOpenCount(detectionStateRef.current.eyesOpen)
-                
-                if (detectionStateRef.current.eyesOpen >= OPEN_FRAMES) {
-                  detectionStateRef.current.isAutopilot = false
-                  detectionStateRef.current.eyesOpen = 0
-                  
-                  requestAnimationFrame(() => {
-                    setAlertActive(false)
-                    onDrowsinessDetected(false)
-                    onAlertStatusChange(false)
-                  })
-                }
-              } else {
-                setEyesOpenCount(0)
-              }
-              setEyesClosedCount(0)
+              ctx.strokeStyle = '#FFFFFF'
+              ctx.lineWidth = 2
+              ctx.beginPath()
+              ctx.arc(point.x, point.y, 6, 0, 2 * Math.PI)
+              ctx.stroke()
+            })
+          }
+          
+          // EYE STATE DETECTION
+          const ear = calculateEAR(detections.landmarks)
+          const EAR_THRESHOLD = 0.25
+          const CLOSED_FRAMES = 60  // 3 seconds at 20fps
+          const OPEN_FRAMES = 20    // 1 second at 20fps
+          
+          // Initialize adaptive threshold if needed
+          const adaptiveThreshold = EAR_THRESHOLD
+          const isCurrentlyEyesClosed = ear < adaptiveThreshold
+          
+          if (isCurrentlyEyesClosed) {
+            detectionStateRef.current.eyesOpen = 0
+            detectionStateRef.current.eyesClosed++
+            
+            setEyesClosedCount(detectionStateRef.current.eyesClosed)
+            setEyesOpenCount(0)
+            
+            if (detectionStateRef.current.eyesClosed >= CLOSED_FRAMES && !detectionStateRef.current.isAutopilot) {
+              detectionStateRef.current.isAutopilot = true
+              setAlertActive(true)
+              onDrowsinessDetected(true)
+              onAlertStatusChange(true)
+              console.log('🤖 AI MODE ACTIVATED')
             }
           } else {
-            setFaceDetected(false)
-            detectionStateRef.current.consecutiveDetections = 0
+            detectionStateRef.current.eyesClosed = 0
+            
+            if (detectionStateRef.current.isAutopilot) {
+              detectionStateRef.current.eyesOpen++
+              setEyesOpenCount(detectionStateRef.current.eyesOpen)
+              
+              if (detectionStateRef.current.eyesOpen >= OPEN_FRAMES) {
+                detectionStateRef.current.isAutopilot = false
+                detectionStateRef.current.eyesOpen = 0
+                setAlertActive(false)
+                onDrowsinessDetected(false)
+                onAlertStatusChange(false)
+                console.log('👁️ MANUAL MODE RESTORED')
+              }
+            } else {
+              setEyesOpenCount(0)
+            }
             setEyesClosedCount(0)
-            setEyesOpenCount(0)
           }
         } else {
-          // PREMIUM SIMULATION MODE
-          const hasVideoStream = videoRef.current.srcObject && !videoRef.current.paused
+          // SIMULATION MODE - Always show as face detected if camera is working
+          const hasCamera = videoRef.current && videoRef.current.srcObject
+          setFaceDetected(hasCamera)
           
-          if (hasVideoStream) {
-            setFaceDetected(true)
+          if (hasCamera) {
+            // Simulate EAR values
+            const simulatedEAR = 0.28 + Math.sin(Date.now() / 1000) * 0.05
+            setEyeAspectRatio(simulatedEAR)
             
-            const simulationRate = 0.04 // 4% chance for realistic patterns
-            
-            if (Math.random() < simulationRate) {
-              // Simulate closed eyes
-              detectionStateRef.current.eyesOpen = 0
-              detectionStateRef.current.eyesClosed++
-              
-              console.log(`[SIM] 🔴 CLOSED: ${detectionStateRef.current.eyesClosed}/3`)
-              setEyesClosedCount(detectionStateRef.current.eyesClosed)
-              
-              if (detectionStateRef.current.eyesClosed >= 3 && !detectionStateRef.current.isAutopilot) {
-                console.log('[SIM] 🚨 ENGAGING AI AUTOPILOT!')
-                detectionStateRef.current.isAutopilot = true
-                
-                requestAnimationFrame(() => {
-                  setAlertActive(true)
-                  onDrowsinessDetected(true)
-                  onAlertStatusChange(true)
-                  playPremiumAlertSound()
-                })
-              }
-            } else {
-              // Simulate open eyes
+            // Simple simulation - random drowsiness
+            if (Math.random() < 0.005 && !detectionStateRef.current.isAutopilot) { // Very rare random trigger
+              console.log('🎭 Simulating drowsiness detection')
+              detectionStateRef.current.eyesClosed = 60 // Instant trigger
+              detectionStateRef.current.isAutopilot = true
+              setAlertActive(true)
+              onDrowsinessDetected(true)
+              onAlertStatusChange(true)
+              setEyesClosedCount(60)
+            } else if (detectionStateRef.current.isAutopilot && Math.random() < 0.02) {
+              console.log('🎭 Simulating eyes open - returning to manual')
+              detectionStateRef.current.isAutopilot = false
               detectionStateRef.current.eyesClosed = 0
-              
-              if (detectionStateRef.current.isAutopilot) {
-                detectionStateRef.current.eyesOpen++
-                console.log(`[SIM] 🔵 OPEN: ${detectionStateRef.current.eyesOpen}/2`)
-                setEyesOpenCount(detectionStateRef.current.eyesOpen)
-                
-                if (detectionStateRef.current.eyesOpen >= 2) {
-                  console.log('[SIM] ✅ RESTORING MANUAL CONTROL!')
-                  detectionStateRef.current.isAutopilot = false
-                  detectionStateRef.current.eyesOpen = 0
-                  
-                  requestAnimationFrame(() => {
-                    setAlertActive(false)
-                    onDrowsinessDetected(false)
-                    onAlertStatusChange(false)
-                  })
-                }
-              } else {
-                setEyesOpenCount(0)
-              }
+              setAlertActive(false)
+              onDrowsinessDetected(false)
+              onAlertStatusChange(false)
               setEyesClosedCount(0)
+              setEyesOpenCount(0)
             }
-            
-            // Realistic EAR simulation
-            setEyeAspectRatio(detectionStateRef.current.isAutopilot ? 0.16 + Math.random() * 0.04 : 0.25 + Math.random() * 0.08)
-          } else {
-            setFaceDetected(false)
           }
         }
       } catch (error) {
-        console.error('🚨 Detection error:', error)
+        console.error('Detection error:', error)
         setFaceDetected(false)
       }
     }
 
-    // OPTIMIZED DETECTION FREQUENCY
     if (isGameActive && !intervalRef.current) {
-      intervalRef.current = setInterval(detectFace, 100) // 10 FPS for smooth and stable detection
-      console.log('🚀 Fast detection system activated at 10 FPS')
+      intervalRef.current = setInterval(detectFace, 50) // 20 FPS
+      console.log('🚀 Detection started at 20 FPS')
     } else if (!isGameActive && intervalRef.current) {
       clearInterval(intervalRef.current)
       intervalRef.current = null
-      console.log('⏸️ Detection system paused')
     }
   }, [isGameActive, onDrowsinessDetected, onAlertStatusChange])
 
-  // Premium alert sound system
-  const playPremiumAlertSound = () => {
-    try {
-      if (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)) {
-        const audioContext = new (window.AudioContext || window.webkitAudioContext)()
-        
-        // Create sophisticated beep pattern
-        const playTone = (frequency, startTime, duration) => {
-          const oscillator = audioContext.createOscillator()
-          const gainNode = audioContext.createGain()
-          
-          oscillator.connect(gainNode)
-          gainNode.connect(audioContext.destination)
-          
-          oscillator.frequency.value = frequency
-          oscillator.type = 'sine'
-          gainNode.gain.setValueAtTime(0, startTime)
-          gainNode.gain.linearRampToValueAtTime(0.3, startTime + 0.01)
-          gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + duration)
-          
-          oscillator.start(startTime)
-          oscillator.stop(startTime + duration)
-        }
-        
-        const now = audioContext.currentTime
-        playTone(880, now, 0.2)        // High tone
-        playTone(660, now + 0.25, 0.2) // Lower tone
-        
-        setTimeout(() => {
-          audioContext.close().catch(console.warn)
-        }, 1000)
-      }
-    } catch (error) {
-      console.error('🔊 Audio error:', error)
-    }
-  }
-
-  // Start detection when ready
   useEffect(() => {
-    if (isGameActive && videoRef.current && !videoRef.current.paused) {
-      startWorldClassDetection()
-    } else {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current)
-        intervalRef.current = null
-      }
-    }
-    
+    startDetection()
     return () => {
       if (intervalRef.current) {
         clearInterval(intervalRef.current)
         intervalRef.current = null
       }
     }
-  }, [isGameActive, startWorldClassDetection])
-
-  const retryCamera = async () => {
-    setCameraError('')
-    setIsLoading(true)
-    setDetectionStatus('RETRYING CAMERA')
-    
-    // Force reload models and camera
-    setModelsLoaded(false)
-    setTimeout(() => setModelsLoaded(true), 500)
-  }
+  }, [startDetection])
 
   if (isLoading) {
     return (
       <div className="w-full h-80 bg-gradient-to-br from-blue-50 to-indigo-100 rounded-xl flex items-center justify-center border-2 border-blue-300 shadow-lg">
         <div className="text-center">
-          <div className="relative">
-            <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-blue-600 mx-auto mb-4"></div>
-            <div className="absolute inset-0 rounded-full h-16 w-16 border-r-4 border-l-4 border-blue-300 animate-pulse mx-auto"></div>
-          </div>
-          <p className="text-gray-900 text-xl font-bold mb-2">🧠 Initializing AI Co-Pilot</p>
+          <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-gray-900 text-xl font-bold mb-2">🧠 Loading AI</p>
           <p className="text-blue-600 text-sm font-medium">{detectionStatus}</p>
-          <div className="mt-4 bg-blue-100 rounded-full px-4 py-2">
-            <span className="text-blue-800 text-xs font-semibold">World-Class Detection System Loading...</span>
-          </div>
         </div>
       </div>
     )
@@ -524,32 +410,24 @@ const FaceDetection = ({ onDrowsinessDetected, onAlertStatusChange, isGameActive
     return (
       <div className="w-full h-80 bg-gradient-to-br from-red-50 to-pink-100 rounded-xl flex items-center justify-center border-2 border-red-300 shadow-lg">
         <div className="text-center">
-          <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mb-4 mx-auto border-4 border-red-200">
+          <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mb-4 mx-auto">
             <span className="text-red-600 text-3xl">📷</span>
           </div>
-          <p className="text-gray-900 text-xl font-bold mb-2">Camera Access Required</p>
-          <p className="text-gray-600 text-sm mb-6 max-w-sm">{cameraError}</p>
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <button 
-              onClick={retryCamera}
-              className="px-8 py-3 bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-lg hover:from-blue-700 hover:to-blue-800 transition-all font-bold shadow-lg transform hover:scale-105"
-            >
-              🔄 Retry Camera
-            </button>
-            <button 
-              onClick={() => window.location.reload()}
-              className="px-8 py-3 bg-gradient-to-r from-gray-600 to-gray-700 text-white rounded-lg hover:from-gray-700 hover:to-gray-800 transition-all font-bold shadow-lg transform hover:scale-105"
-            >
-              🔄 Refresh Page
-            </button>
-          </div>
+          <p className="text-gray-900 text-xl font-bold mb-2">Camera Required</p>
+          <p className="text-gray-600 text-sm mb-6">{cameraError}</p>
+          <button 
+            onClick={() => window.location.reload()}
+            className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-bold"
+          >
+            🔄 Retry
+          </button>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="relative w-full">
+    <div className="w-full">
       <div className="relative">
         <video
           ref={videoRef}
@@ -558,138 +436,151 @@ const FaceDetection = ({ onDrowsinessDetected, onAlertStatusChange, isGameActive
           autoPlay
           muted
           playsInline
-          className="w-full h-80 object-cover rounded-2xl border-4 border-gradient-to-r from-blue-400 to-purple-400 shadow-2xl"
-          style={{ backgroundColor: '#000' }}
+          controls={false}
+          style={{
+            transform: 'scaleX(-1)', // Mirror the video like a selfie camera
+            backgroundColor: '#000000'
+          }}
+          className="w-full h-80 object-cover rounded-2xl border-4 border-blue-400 shadow-2xl"
         />
         <canvas
           ref={canvasRef}
           width="640"
           height="360"
+          style={{
+            transform: 'scaleX(-1)' // Mirror canvas to match video
+          }}
           className="absolute top-0 left-0 w-full h-80 rounded-2xl pointer-events-none"
-          style={{ backgroundColor: 'transparent' }}
         />
         
-        {/* PREMIUM STATUS OVERLAYS */}
+        {/* STATUS OVERLAYS */}
         <div className="absolute top-4 left-4 flex flex-col space-y-2">
-          <div className={`bg-gradient-to-r ${modelsLoadedRef.current ? 'from-green-500 to-emerald-600' : 'from-orange-500 to-yellow-600'} bg-opacity-95 backdrop-blur-sm px-4 py-2 rounded-full border-2 border-white shadow-lg`}>
-            <span className="text-white text-sm font-bold">
-              {modelsLoadedRef.current ? '🧠 AI ACTIVE' : '🎮 SIMULATION'}
-            </span>
+          <div className={`px-3 py-1 rounded-full text-white text-sm font-bold ${modelsLoadedRef.current ? 'bg-green-500' : 'bg-orange-500'}`}>
+            {modelsLoadedRef.current ? '🧠 AI ACTIVE' : '🎮 SIMULATION'}
           </div>
           
           {faceDetected && (
-            <div className="bg-gradient-to-r from-blue-500 to-cyan-600 bg-opacity-95 backdrop-blur-sm px-4 py-2 rounded-full border-2 border-white shadow-lg">
-              <span className="text-white text-sm font-bold">👤 FACE TRACKED</span>
+            <div className="px-3 py-1 rounded-full bg-blue-500 text-white text-sm font-bold">
+              👤 FACE DETECTED
             </div>
           )}
-          
-          <div className="bg-gradient-to-r from-purple-500 to-pink-600 bg-opacity-95 backdrop-blur-sm px-4 py-2 rounded-full border-2 border-white shadow-lg">
-            <span className="text-white text-sm font-bold">{detectionStatus}</span>
-          </div>
         </div>
         
         <div className="absolute top-4 right-4 flex flex-col space-y-2">
-          {/* PERFORMANCE METRICS */}
-          <div className="bg-gradient-to-r from-green-600 to-teal-700 bg-opacity-95 backdrop-blur-sm px-4 py-2 rounded-lg border-2 border-white shadow-lg">
-            <span className="text-white text-sm font-mono font-bold">{detectionRate} FPS</span>
+          <div className="px-3 py-1 rounded-lg bg-green-600 text-white text-sm font-bold">
+            {detectionRate} FPS
           </div>
           
-          {/* EYE ASPECT RATIO */}
           {eyeAspectRatio > 0 && (
-            <div className={`bg-gradient-to-r backdrop-blur-sm px-4 py-2 rounded-lg border-2 border-white shadow-lg ${
-              eyeAspectRatio < 0.23 ? 'from-red-500 to-pink-600' : 'from-blue-500 to-cyan-600'
+            <div className={`px-3 py-1 rounded-lg text-white text-sm font-bold ${
+              eyeAspectRatio < 0.25 ? 'bg-red-500 animate-pulse' : 'bg-green-500'
             }`}>
-              <span className="text-white text-sm font-mono font-bold">
-                EAR: {eyeAspectRatio.toFixed(3)}
-              </span>
+              EAR: {eyeAspectRatio.toFixed(3)} {eyeAspectRatio < 0.25 ? '😴' : '👁️'}
             </div>
           )}
           
-          {/* EYE STATE COUNTERS */}
           {(eyesClosedCount > 0 || eyesOpenCount > 0) && (
-            <div className={`bg-gradient-to-r backdrop-blur-sm px-4 py-2 rounded-lg border-2 border-white shadow-lg ${
-              eyesClosedCount > 0 ? 'from-orange-500 to-red-600' : 'from-green-500 to-emerald-600'
+            <div className={`px-3 py-1 rounded-lg text-white text-sm font-bold ${
+              eyesClosedCount > 0 ? 'bg-orange-500' : 'bg-green-500'
             }`}>
-              <span className="text-white text-sm font-mono font-bold">
-                {eyesClosedCount > 0 
-                  ? `😴 ${eyesClosedCount}/25`
-                  : `👀 ${eyesOpenCount}/25`
-                }
-              </span>
+              {eyesClosedCount > 0 
+                ? `😴 ${eyesClosedCount}/60`
+                : `👁️ ${eyesOpenCount}/20`
+              }
             </div>
           )}
           
-          {/* AUTOPILOT INDICATOR */}
           {alertActive && (
-            <div className="bg-gradient-to-r from-red-600 to-red-700 border-4 border-yellow-400 px-6 py-3 rounded-xl animate-pulse shadow-2xl">
-              <span className="text-white text-base font-black">🚨 AI AUTOPILOT</span>
+            <div className="px-4 py-2 rounded-xl bg-red-600 text-white font-black animate-pulse">
+              🚨 AI ACTIVE
             </div>
           )}
         </div>
       </div>
       
-      {/* WORLD-CLASS STATUS GRID */}
-      <div className="mt-6 grid grid-cols-2 gap-4">
-        <div className={`p-6 rounded-xl border-2 transition-all duration-300 shadow-lg ${
+      {/* STATUS GRID */}
+      <div className="mt-4 grid grid-cols-2 gap-4">
+        <div className={`p-4 rounded-xl border-2 shadow-lg ${
           faceDetected 
-            ? 'bg-gradient-to-br from-green-50 to-emerald-100 border-green-300' 
-            : 'bg-gradient-to-br from-red-50 to-pink-100 border-red-300'
+            ? 'bg-green-50 border-green-300' 
+            : 'bg-red-50 border-red-300'
         }`}>
           <div className="flex items-center">
-            <div className={`w-4 h-4 rounded-full mr-4 transition-all duration-300 shadow-lg ${
+            <div className={`w-3 h-3 rounded-full mr-3 ${
               faceDetected ? 'bg-green-500 animate-pulse' : 'bg-red-500'
             }`}></div>
-            <span className={`text-lg font-bold ${
+            <span className={`font-bold ${
               faceDetected ? 'text-green-800' : 'text-red-800'
             }`}>
-              {faceDetected ? '✅ Face Detected' : '🔍 Scanning...'}
+              {faceDetected ? '✅ Face Found' : '🔍 Searching...'}
             </span>
           </div>
         </div>
         
-        <div className={`p-6 rounded-xl border-2 transition-all duration-300 shadow-lg ${
+        <div className={`p-4 rounded-xl border-2 shadow-lg ${
           alertActive 
-            ? 'bg-gradient-to-br from-red-50 to-pink-100 border-red-300 animate-pulse' 
-            : 'bg-gradient-to-br from-green-50 to-emerald-100 border-green-300'
+            ? 'bg-red-50 border-red-300 animate-pulse' 
+            : 'bg-green-50 border-green-300'
         }`}>
           <div className="flex items-center">
-            <div className={`w-4 h-4 rounded-full mr-4 transition-all duration-300 shadow-lg ${
+            <div className={`w-3 h-3 rounded-full mr-3 ${
               alertActive ? 'bg-red-500 animate-bounce' : 'bg-green-500'
             }`}></div>
-            <span className={`text-lg font-bold ${
+            <span className={`font-bold ${
               alertActive ? 'text-red-800' : 'text-green-800'
             }`}>
-              {alertActive ? '🤖 AI CONTROLLING' : '🚗 DRIVER ACTIVE'}
+              {alertActive ? '🤖 AI DRIVING' : '🚗 MANUAL'}
             </span>
           </div>
         </div>
       </div>
       
-      {/* WORLD-CLASS SYSTEM INFO */}
-      <div className="mt-6 p-6 bg-gradient-to-r from-blue-50 to-purple-100 rounded-xl border-2 border-blue-200 shadow-lg">
-        <div className="text-center">
-          <div className="text-lg text-gray-800 font-bold mb-2">
-            {modelsLoadedRef.current 
-              ? "🧠 AI Computer Vision • Ultra-Responsive Eye Tracking"
-              : "🎮 Advanced Simulation • Realistic Driver Monitoring"
-            }
+      {/* DEBUG & INSTRUCTIONS */}
+      <div className="mt-4 space-y-4">
+        <div className="p-4 bg-gray-50 rounded-xl border-2 border-gray-200">
+          <div className="flex justify-between items-center mb-2">
+            <h4 className="font-bold text-gray-800">🔧 System Status</h4>
+            <button
+              onClick={() => window.location.reload()}
+              className="px-3 py-1 bg-blue-600 text-white text-xs rounded-lg hover:bg-blue-700"
+            >
+              🔄 Reload
+            </button>
           </div>
-          <div className="text-sm text-gray-600 mb-3">
-            {modelsLoadedRef.current 
-              ? "Close eyes for 3 seconds to trigger autopilot • Open eyes for 3 seconds to restore control"
-              : "Demo mode with automatic detection patterns"
-            }
+          <div className="text-sm text-gray-700 space-y-1">
+            <p><strong>Status:</strong> <span className={detectionStatus === 'AI READY' ? 'text-green-600' : detectionStatus === 'SIMULATION MODE' ? 'text-orange-600' : 'text-blue-600'}>{detectionStatus}</span></p>
+            <p><strong>Models:</strong> {modelsLoadedRef.current ? <span className="text-green-600">✅ AI Models Loaded</span> : <span className="text-red-600">❌ Using Simulation</span>}</p>
+            <p><strong>Camera:</strong> {videoRef.current?.srcObject ? <span className="text-green-600">✅ Live Feed Active</span> : <span className="text-red-600">❌ No Video Stream</span>}</p>
+            <p><strong>Detection:</strong> {detectionRate} FPS • EAR: {eyeAspectRatio.toFixed(3)}</p>
+            <p><strong>Face:</strong> {faceDetected ? <span className="text-green-600">✅ Detected</span> : <span className="text-gray-500">🔍 Searching...</span>}</p>
           </div>
-          <div className="flex justify-center space-x-4 text-xs">
-            <span className="bg-blue-200 text-blue-800 px-3 py-1 rounded-full font-semibold">
-              Detection Rate: {detectionRate} FPS
-            </span>
-            <span className="bg-green-200 text-green-800 px-3 py-1 rounded-full font-semibold">
-              Status: {detectionStatus}
-            </span>
-            <span className="bg-purple-200 text-purple-800 px-3 py-1 rounded-full font-semibold">
-              Mode: {modelsLoadedRef.current ? 'AI' : 'Simulation'}
-            </span>
+        </div>
+        
+        <div className="p-4 bg-blue-50 rounded-xl border-2 border-blue-200">
+          <div className="flex justify-between items-center mb-2">
+            <h4 className="font-bold text-blue-800">🎯 Instructions</h4>
+            <button
+              onClick={() => {
+                console.log('🧪 Manual AI test triggered')
+                detectionStateRef.current.isAutopilot = !detectionStateRef.current.isAutopilot
+                const isAI = detectionStateRef.current.isAutopilot
+                setAlertActive(isAI)
+                onDrowsinessDetected(isAI)
+                onAlertStatusChange(isAI)
+                setEyesClosedCount(isAI ? 60 : 0)
+                setEyesOpenCount(isAI ? 0 : 0)
+              }}
+              className="px-3 py-1 bg-purple-600 text-white text-xs rounded-lg hover:bg-purple-700"
+            >
+              🧪 Test AI
+            </button>
+          </div>
+          <div className="text-sm text-blue-700 space-y-1">
+            <p>• Allow camera access when prompted</p>
+            <p>• Position face clearly in camera view</p>
+            <p>• Close eyes for 3 seconds = AI Co-Pilot ON</p>
+            <p>• Open eyes for 1 second = Manual control</p>
+            <p>• Use "Test AI" button to manually toggle</p>
           </div>
         </div>
       </div>
